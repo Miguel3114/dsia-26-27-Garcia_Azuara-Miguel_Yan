@@ -81,3 +81,24 @@ def test_predict_cli_nvidia_registra_modelo(emt_frame, tmp_path, monkeypatch):
     summary = json.loads((out / "ai_summary.json").read_text(encoding="utf-8"))
     assert summary["provider"] == "nvidia"
     assert summary["model"] == "nvidia/nemotron-3.5-super-vl-120b-a12b"
+
+
+def test_predict_cli_solo_lineas_desconocidas(emt_frame, tmp_path):
+    """Red de seguridad: el CLI termina con exit 2 y no publica nada si ninguna fila tiene historial."""
+    model, profiles, _ = train_model(transform(emt_frame))
+    model_path = tmp_path / "model.joblib"
+    save_model(model, profiles, model_path)
+    csv = tmp_path / "unknown.csv"
+    pd.DataFrame({"date": ["2026-03-16"], "line": ["999"], "time_slot": ["H08"]}).to_csv(csv, index=False)
+    out = tmp_path / "out"
+    assert main(["--input", str(csv), "--model", str(model_path), "--output-dir", str(out)]) == 2
+    assert not (out / "predictions.csv").exists()
+
+
+def test_predict_sin_historial_devuelve_vacio(emt_frame):
+    """Caso límite: si ninguna línea/franja tiene historial, devuelve un DataFrame vacío (no un error de sklearn)."""
+    model, profiles, _ = train_model(transform(emt_frame))
+    unknown = pd.DataFrame({"date": ["2026-03-16"], "line": ["999"], "time_slot": ["H08"]})
+    predicted = predict(unknown, model, profiles)
+    assert predicted.empty
+    assert {"predicted_passengers", "baseline_passengers"} <= set(predicted.columns)
