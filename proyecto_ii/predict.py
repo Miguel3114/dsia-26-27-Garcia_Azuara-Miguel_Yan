@@ -20,6 +20,9 @@ def predict(frame: pd.DataFrame, model, profiles: dict) -> pd.DataFrame:
     columns = ["date", "line", "time_slot"] + (["passengers"] if "passengers" in data.columns else [])
     result = data[columns].copy()
     result["baseline_passengers"] = data["profile_line_slot_day_type"].round(1)
+    if data.empty:
+        result["predicted_passengers"] = []
+        return result
     result["predicted_passengers"] = model.predict(data[FEATURES]).round(1)
     return result
 

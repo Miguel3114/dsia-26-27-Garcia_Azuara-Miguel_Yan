@@ -1,0 +1,4 @@
+-r ../proyecto_ii/requirements.txt
+Flask>=3.0,<4
+gunicorn>=22,<24
+streamlit>=1.40,<2

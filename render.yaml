@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: dsia-emt-api
+    runtime: python
+    plan: free
+    branch: main
+    buildCommand: bash proyecto_iii/scripts/build.sh
+    startCommand: gunicorn proyecto_iii.app:app --bind 0.0.0.0:$PORT --workers 1 --timeout 150
+    healthCheckPath: /health
+    envVars:
+      - key: AI_PROVIDER
+        value: mock
+      - key: LOG_LEVEL
+        value: INFO
+      - key: NVIDIA_API_KEY
+        sync: false
+  - type: web
+    name: dsia-emt-dashboard
+    runtime: python
+    plan: free
+    branch: main
+    buildCommand: pip install -r proyecto_iii/requirements.txt
+    startCommand: streamlit run proyecto_iii/dashboard.py --server.port $PORT --server.address 0.0.0.0
+    envVars:
+      - key: API_URL
+        value: https://dsia-emt-api.onrender.com
