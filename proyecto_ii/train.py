@@ -22,23 +22,18 @@ TARGET = "passengers"
 MIN_LINE_DAYS = 30
 
 
-# Festivos oficiales en la ciudad de Madrid: 12 de la Comunidad de Madrid + 2 locales
-# (San Isidro y la Almudena). Fuentes: calendario laboral de la Comunidad de Madrid
-# (Decretos del BOCM) y acuerdos del Pleno del Ayuntamiento.
-MADRID_HOLIDAYS = pd.to_datetime([
-    # 2024
-    "2024-01-01", "2024-01-06", "2024-03-28", "2024-03-29", "2024-05-01", "2024-05-02",
-    "2024-05-15", "2024-07-25", "2024-08-15", "2024-10-12", "2024-11-01", "2024-11-09",
-    "2024-12-06", "2024-12-25",
-    # 2025
-    "2025-01-01", "2025-01-06", "2025-04-17", "2025-04-18", "2025-05-01", "2025-05-02",
-    "2025-05-15", "2025-07-25", "2025-08-15", "2025-11-01", "2025-11-10", "2025-12-06",
-    "2025-12-08", "2025-12-25",
-    # 2026
-    "2026-01-01", "2026-01-06", "2026-04-02", "2026-04-03", "2026-05-01", "2026-05-02",
-    "2026-05-15", "2026-08-15", "2026-10-12", "2026-11-02", "2026-11-09", "2026-12-07",
-    "2026-12-08", "2026-12-25",
-])
+# Festivos oficiales en la ciudad de Madrid, en un fichero de configuración (no en el código).
+# Para un año nuevo basta con añadirlo a config/festivos_madrid.json.
+HOLIDAYS_FILE = Path(__file__).parent / "config" / "festivos_madrid.json"
+
+
+def load_holidays(path: Path = HOLIDAYS_FILE) -> pd.DatetimeIndex:
+    """Lee los festivos de todos los años del fichero de configuración."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return pd.to_datetime([day for days in data["festivos"].values() for day in days])
+
+
+MADRID_HOLIDAYS = load_holidays()
 
 
 def make_features(frame: pd.DataFrame) -> pd.DataFrame:
