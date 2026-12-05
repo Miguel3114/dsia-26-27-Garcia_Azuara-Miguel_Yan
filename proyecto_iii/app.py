@@ -13,7 +13,7 @@ from pathlib import Path
 import pandas as pd
 from flask import Flask, jsonify, request
 
-from proyecto_ii.ai_api_client import DEFAULT_HF_MODEL, DEFAULT_NVIDIA_MODEL, AIClientError, complete
+from proyecto_ii.ai_api_client import AIClientError, get_client
 from proyecto_ii.predict import make_prompt, predict
 from proyecto_ii.train import load_model
 
@@ -28,10 +28,9 @@ AI_PROVIDER = os.getenv("AI_PROVIDER") or "mock"
 MODEL_PATH = Path(os.getenv("MODEL_PATH", "proyecto_ii/models/demand_model.joblib"))
 SLOTS = [f"H{hour:02d}" for hour in range(24)] + [f"M{hour:02d}" for hour in range(8)]
 
-if AI_PROVIDER == "hf" and not os.getenv("HF_TOKEN"):
-    raise RuntimeError("AI_PROVIDER=hf requiere HF_TOKEN")
-if AI_PROVIDER == "nvidia" and not os.getenv("NVIDIA_API_KEY"):
-    raise RuntimeError("AI_PROVIDER=nvidia requiere NVIDIA_API_KEY")
+# Cliente de IA inyectado: la API solo conoce el contrato AIClient, no el proveedor.
+# Falla al arrancar (no en la primera petición) si falta la clave del proveedor real.
+CLIENT = get_client(AI_PROVIDER)
 
 app = Flask(__name__)
 _model = None
@@ -49,7 +48,7 @@ def get_model():
 def health():
     checks = {
         "model": "ok" if MODEL_PATH.exists() else f"missing: {MODEL_PATH.name}",
-        "provider": AI_PROVIDER,
+        "provider": CLIENT.name,
     }
     status = "ok" if checks["model"] == "ok" else "degraded"
     return jsonify({"status": status, "checks": checks, "ts": datetime.now(timezone.utc).isoformat()})
@@ -78,9 +77,9 @@ def analyze():
 
     start = time.perf_counter()
     try:
-        response = complete(AI_PROVIDER, make_prompt(predictions))
+        response = CLIENT.complete(make_prompt(predictions))
     except AIClientError as exc:
-        logger.error("analyze_failed request_id=%s provider=%s cause=%r", request_id, AI_PROVIDER, exc)
+        logger.error("analyze_failed request_id=%s provider=%s cause=%r", request_id, CLIENT.name, exc)
         return jsonify({"error": "AI provider unavailable", "request_id": request_id}), 503
     latency_ms = (time.perf_counter() - start) * 1000
 
@@ -94,8 +93,47 @@ def analyze():
         "total_predicted_passengers": round(float(predictions["predicted_passengers"].sum()), 1),
         "summary": response.text,
         "provider": response.provider,
-        "model": {"hf": os.getenv("HF_MODEL", DEFAULT_HF_MODEL),
-        "nvidia": os.getenv("NVIDIA_MODEL", DEFAULT_NVIDIA_MODEL)}.get(response.provider),
+        "model": CLIENT.model,
+    })
+
+
+@app.post("/predict")
+def predict_rows():
+    """Predicción pura del modelo sklearn, sin IA: reutiliza predict() y load_model() tal cual."""
+    request_id = str(uuid.uuid4())
+    payload = request.get_json(silent=True) or {}
+    rows = payload.get("rows")
+    if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
+        return jsonify({"error": "field 'rows' must be a non-empty list of {date, line, time_slot}",
+                        "request_id": request_id}), 400
+    frame = pd.DataFrame(rows)
+    try:
+        frame = frame[["date", "line", "time_slot"]].astype(str)
+        frame["date"].map(dt_date.fromisoformat)
+    except (KeyError, ValueError):
+        return jsonify({"error": "each row needs 'date' (YYYY-MM-DD), 'line' and 'time_slot'",
+                        "request_id": request_id}), 400
+
+    try:
+        model, profiles = get_model()
+    except (FileNotFoundError, ValueError) as exc:
+        logger.error("predict_failed request_id=%s cause=%r", request_id, exc)
+        return jsonify({"error": "model not available", "request_id": request_id}), 503
+    try:
+        predictions = predict(frame, model, profiles)
+    except ValueError:  # franja con formato no válido
+        return jsonify({"error": "invalid 'time_slot' (expected H00-H23 or M00-M07)", "request_id": request_id}), 400
+    if predictions.empty:
+        return jsonify({"error": "none of the rows has history in the model", "request_id": request_id}), 404
+
+    predictions["date"] = predictions["date"].dt.strftime("%Y-%m-%d")
+    logger.info("predict_ok request_id=%s rows_in=%d rows_predicted=%d", request_id, len(frame), len(predictions))
+    return jsonify({
+        "request_id": request_id,
+        "rows_in": len(frame),
+        "rows_predicted": len(predictions),
+        "predictions": predictions[["date", "line", "time_slot", "predicted_passengers",
+                                    "baseline_passengers"]].to_dict("records"),
     })
 
 

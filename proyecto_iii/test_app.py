@@ -1,7 +1,7 @@
 import pytest
 
 import proyecto_iii.app as api
-from proyecto_ii.ai_api_client import AIClientError
+from proyecto_ii.ai_api_client import AIClientError, MockClient
 from proyecto_ii.tests.conftest import emt_frame
 from proyecto_ii.train import save_model, train_model, transform
 
@@ -13,7 +13,7 @@ def client(emt_frame, tmp_path, monkeypatch):
     model_path = tmp_path / "model.joblib"
     save_model(model, profiles, model_path)
     monkeypatch.setattr(api, "MODEL_PATH", model_path)
-    monkeypatch.setattr(api, "AI_PROVIDER", "mock")
+    monkeypatch.setattr(api, "CLIENT", MockClient())  # cliente de IA inyectado
     monkeypatch.setattr(api, "_model", None)
     return api.app.test_client()
 
@@ -60,11 +60,42 @@ def test_analyze_linea_desconocida(client):
 
 
 def test_analyze_fallo_proveedor_ia(client, monkeypatch):
-    def fail(*args, **kwargs):
-        raise AIClientError("NVIDIA 402: no hay créditos disponibles")
-    monkeypatch.setattr(api, "complete", fail)
+    class FailingClient:
+        name, model = "nvidia", "modelo-falso"
+        def complete(self, prompt):
+            raise AIClientError("NVIDIA 402: no hay créditos disponibles")
+    monkeypatch.setattr(api, "CLIENT", FailingClient())
     response = client.post("/analyze", json={"date": "2026-03-16", "line": "027"})
     assert response.status_code == 503
     body = response.get_json()
     assert body["error"] == "AI provider unavailable"
     assert "402" not in body["error"]
+
+
+def test_predict_ok(client):
+    rows = [{"date": "2026-03-16", "line": "27", "time_slot": "H08"},
+            {"date": "2026-03-16", "line": "999", "time_slot": "H08"}]
+    response = client.post("/predict", json={"rows": rows})
+    assert response.status_code == 200
+    body = response.get_json()
+    assert (body["rows_in"], body["rows_predicted"]) == (2, 1)  # la línea 999 no tiene historial
+    prediction = body["predictions"][0]
+    assert (prediction["date"], prediction["line"], prediction["time_slot"]) == ("2026-03-16", "027", "H08")
+    assert prediction["predicted_passengers"] > 0
+    assert "summary" not in body  # /predict no llama a la IA
+
+
+def test_predict_sin_rows(client):
+    assert client.post("/predict", json={}).status_code == 400
+    assert client.post("/predict", json={"rows": []}).status_code == 400
+
+
+def test_predict_campos_o_formato_invalidos(client):
+    assert client.post("/predict", json={"rows": [{"date": "2026-03-16", "line": "27"}]}).status_code == 400
+    assert client.post("/predict", json={"rows": [{"date": "16/03/2026", "line": "27", "time_slot": "H08"}]}).status_code == 400
+    assert client.post("/predict", json={"rows": [{"date": "2026-03-16", "line": "27", "time_slot": "HXX"}]}).status_code == 400
+
+
+def test_predict_sin_historial(client):
+    response = client.post("/predict", json={"rows": [{"date": "2026-03-16", "line": "999", "time_slot": "H08"}]})
+    assert response.status_code == 404
