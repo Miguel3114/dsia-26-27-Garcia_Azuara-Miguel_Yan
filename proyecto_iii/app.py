@@ -28,8 +28,6 @@ AI_PROVIDER = os.getenv("AI_PROVIDER") or "mock"
 MODEL_PATH = Path(os.getenv("MODEL_PATH", "proyecto_ii/models/demand_model.joblib"))
 SLOTS = [f"H{hour:02d}" for hour in range(24)] + [f"M{hour:02d}" for hour in range(8)]
 
-# Cliente de IA inyectado: la API solo conoce el contrato AIClient, no el proveedor.
-# Falla al arrancar (no en la primera petición) si falta la clave del proveedor real.
 CLIENT = get_client(AI_PROVIDER)
 
 app = Flask(__name__)
@@ -121,7 +119,7 @@ def predict_rows():
         return jsonify({"error": "model not available", "request_id": request_id}), 503
     try:
         predictions = predict(frame, model, profiles)
-    except ValueError:  # franja con formato no válido
+    except ValueError:
         return jsonify({"error": "invalid 'time_slot' (expected H00-H23 or M00-M07)", "request_id": request_id}), 400
     if predictions.empty:
         return jsonify({"error": "none of the rows has history in the model", "request_id": request_id}), 404

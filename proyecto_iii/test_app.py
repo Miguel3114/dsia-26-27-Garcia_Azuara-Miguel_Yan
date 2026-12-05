@@ -13,7 +13,7 @@ def client(emt_frame, tmp_path, monkeypatch):
     model_path = tmp_path / "model.joblib"
     save_model(model, profiles, model_path)
     monkeypatch.setattr(api, "MODEL_PATH", model_path)
-    monkeypatch.setattr(api, "CLIENT", MockClient())  # cliente de IA inyectado
+    monkeypatch.setattr(api, "CLIENT", MockClient())
     monkeypatch.setattr(api, "_model", None)
     return api.app.test_client()
 
@@ -78,11 +78,11 @@ def test_predict_ok(client):
     response = client.post("/predict", json={"rows": rows})
     assert response.status_code == 200
     body = response.get_json()
-    assert (body["rows_in"], body["rows_predicted"]) == (2, 1)  # la línea 999 no tiene historial
+    assert (body["rows_in"], body["rows_predicted"]) == (2, 1)
     prediction = body["predictions"][0]
     assert (prediction["date"], prediction["line"], prediction["time_slot"]) == ("2026-03-16", "027", "H08")
     assert prediction["predicted_passengers"] > 0
-    assert "summary" not in body  # /predict no llama a la IA
+    assert "summary" not in body
 
 
 def test_predict_sin_rows(client):

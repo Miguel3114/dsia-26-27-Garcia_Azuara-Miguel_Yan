@@ -94,7 +94,7 @@ def test_nvidia_mock_sdk(monkeypatch):
         def __init__(self, base_url, api_key, timeout, max_retries):
             assert base_url == "https://integrate.api.nvidia.com/v1"
             assert api_key == "nvapi-de-prueba"
-            assert max_retries == 0  # el reintento lo controla el cliente propio
+            assert max_retries == 0
             self.chat = SimpleNamespace(completions=FakeCompletions())
     monkeypatch.setattr("openai.OpenAI", FakeOpenAI)
     response = complete("nvidia", "Hola")
@@ -148,4 +148,4 @@ def test_get_client_por_nombre(monkeypatch):
     assert isinstance(client, MockClient) and client.name == "mock" and client.model is None
     monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
     with pytest.raises(AIClientError, match="Falta NVIDIA_API_KEY"):
-        get_client("nvidia")  # el proveedor real falla al crearse, no en la primera llamada
+        get_client("nvidia")

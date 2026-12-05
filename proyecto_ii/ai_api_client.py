@@ -68,7 +68,6 @@ class NvidiaClient:
         if not api_key:
             raise AIClientError("Falta NVIDIA_API_KEY en el entorno")
         from openai import OpenAI
-        # max_retries=0: el reintento es el de _call_with_retry.
         self.client = OpenAI(base_url="https://integrate.api.nvidia.com/v1", api_key=api_key, timeout=60, max_retries=0)
         self.model = model or os.getenv("NVIDIA_MODEL", DEFAULT_NVIDIA_MODEL)
 
@@ -77,7 +76,7 @@ class NvidiaClient:
             model=self.model,
             messages=[{"role": "user", "content": prompt}],
             max_tokens=512,
-            extra_body={"chat_template_kwargs": {"enable_thinking": False}},  # sin razonamiento
+            extra_body={"chat_template_kwargs": {"enable_thinking": False}},
         ))
 
 
@@ -106,7 +105,6 @@ def _call_with_retry(name: str, call: Callable) -> AIResponse:
             return AIResponse(provider=name, text=result.choices[0].message.content or "")
         except Exception as exc:
             status = getattr(getattr(exc, "response", None), "status_code", None)
-            # "Timeout" en el nombre cubre openai.APITimeoutError, que no hereda de TimeoutError.
             transient = isinstance(exc, TimeoutError) or "Timeout" in type(exc).__name__ or status in (429, 502, 503, 504)
             if transient and attempt == 0:
                 logger.warning("%s_retry attempt=1 status=%s", name, status)
