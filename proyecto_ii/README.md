@@ -51,7 +51,7 @@ Los comandos siguientes se ejecutan **desde la raíz del repositorio** y no requ
 python -m proyecto_ii.ingest --start-date 2026-01-01 --end-date 2026-08-31 --output proyecto_ii/data/emt_train.csv
 ```
 
-Si se descomprimen los CSV históricos en `proyecto_ii/data/raw/`, `--input` los lee todos y `--start-date`/`--end-date` seleccionan el periodo. En este proyecto se usan los datos de 2024-01-01 a 2026-08-31: el modelo se ajusta con los días hasta 2026-02-17 y el resto se usa para evaluar.
+Si se descomprimen los CSV históricos en `proyecto_ii/data/raw/`, `--input` los lee todos y `--start-date`/`--end-date` seleccionan el periodo. En este proyecto se usan los datos de 2024-01-01 a 2026-08-31: el modelo se ajusta con los días hasta 2026-02-17 y el resto se usa para evaluar. Se entrena con 2024–2026 y se descartan los años anteriores porque 2020 y 2021 están muy distorsionados por el COVID y porque los datos recientes representan mejor la red de líneas y los hábitos de viaje actuales.
 
 ```powershell
 python -m proyecto_ii.ingest --start-date 2024-01-01 --end-date 2026-08-31 --input proyecto_ii/data/raw --output proyecto_ii/data/emt_train.csv
@@ -115,7 +115,7 @@ El modelo utiliza ocho características:
 - Calendario: `service_hour`, `day_of_week`, `day_type`, `is_holiday`, `month`, `day_of_year`.
 - Perfiles de demanda histórica: `profile_line_slot` y `profile_line_slot_day_type`.
 
-Las franjas `M00`–`M07` de servicios nocturnos se representan mediante horas de servicio posteriores a las `H00`–`H23`. Se excluyen del entrenamiento las líneas con menos de 30 días distintos de observaciones. Los festivos incluidos en `train.py` se definen para Madrid entre 2024 y 2026.
+Las franjas `M00`–`M07` de servicios nocturnos se representan mediante horas de servicio posteriores a las `H00`–`H23`. Se excluyen del entrenamiento las líneas con menos de 30 días distintos de observaciones. Los festivos de Madrid (2024–2026) están en el fichero de configuración `proyecto_ii/config/festivos_madrid.json`, que lee `train.py`. Para un año nuevo basta con añadirlo ahí.
 
 Se divide cronológicamente el conjunto por **fechas distintas**: 80 % de los días iniciales para entrenar y 20 % de los días finales para evaluar.
 

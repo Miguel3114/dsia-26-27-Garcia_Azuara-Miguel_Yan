@@ -115,3 +115,17 @@ def test_train_cli_modelo_y_metricas(emt_frame, tmp_path):
 
 def test_train_invalid_input(tmp_path):
     assert main(["--input", str(tmp_path / "missing.csv"), "--model", str(tmp_path / "model.joblib"), "--output-dir", str(tmp_path / "out")]) == 2
+
+
+def test_festivos_desde_configuracion(tmp_path):
+    import json
+    import pandas as pd
+    from proyecto_ii.train import MADRID_HOLIDAYS, load_holidays, make_features
+    assert pd.Timestamp("2026-05-15") in MADRID_HOLIDAYS  # San Isidro, festivo local
+    config = tmp_path / "festivos.json"
+    config.write_text(json.dumps({"festivos": {"2027": ["2027-01-01"]}}), encoding="utf-8")
+    assert list(load_holidays(config)) == [pd.Timestamp("2027-01-01")]
+    frame = pd.DataFrame({"date": ["2026-05-15", "2026-05-14"], "line": ["1", "1"], "time_slot": ["H08", "H08"], "passengers": [1, 1]})
+    features = make_features(frame).set_index("date")
+    assert features.loc["2026-05-15", "is_holiday"] == 1 and features.loc["2026-05-15", "day_type"] == 2
+    assert features.loc["2026-05-14", "is_holiday"] == 0

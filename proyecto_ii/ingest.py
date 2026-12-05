@@ -1,9 +1,12 @@
 import argparse
+import logging
+import sys
 from pathlib import Path
 
 from proyecto_i.emt_app.loader import CsvEmtRepository, DataLoadError, EmtApiRepository
 
 DOWNLOAD_PATH = Path("proyecto_ii/data/raw/2026demdialineafranjaanual.csv")
+logger = logging.getLogger("ingest")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -18,6 +21,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--download-path", type=Path, default=DOWNLOAD_PATH)
     args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s",
+                        stream=sys.stdout)
 
     try:
         from datetime import date
@@ -34,10 +39,10 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("La EMT no devolvió registros")
         args.output.parent.mkdir(parents=True, exist_ok=True)
         frame.to_csv(args.output, index=False)
-        print(f"Escrito {len(frame)} registros en {args.output}")
+        logger.info("ingest_ok rows=%d output=%s", len(frame), args.output)
         return 0
     except (ValueError, DataLoadError) as exc:
-        print(f"ERROR: {exc}")
+        logger.error("ingest_failed error=%s", exc)
         return 2
 
 
