@@ -139,3 +139,13 @@ def test_nvidia_timeout_reintenta(monkeypatch):
     _fake_openai(monkeypatch, create)
     assert complete("nvidia", "Hola").text == "OK"
     assert len(calls) == 2
+
+
+def test_get_client_por_nombre(monkeypatch):
+    from proyecto_ii.ai_api_client import CLIENTS, MockClient, get_client
+    assert set(CLIENTS) == {"mock", "hf", "nvidia"}
+    client = get_client(" MOCK ")
+    assert isinstance(client, MockClient) and client.name == "mock" and client.model is None
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+    with pytest.raises(AIClientError, match="Falta NVIDIA_API_KEY"):
+        get_client("nvidia")  # el proveedor real falla al crearse, no en la primera llamada
