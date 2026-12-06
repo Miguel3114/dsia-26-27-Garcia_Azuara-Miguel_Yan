@@ -33,6 +33,26 @@ def test_health_sin_modelo(client, tmp_path, monkeypatch):
     assert response.get_json()["status"] == "degraded"
 
 
+def test_metrics(client, tmp_path, monkeypatch):
+    metrics_path = tmp_path / "metrics.json"
+    metrics_path.write_text('{"model": "RandomForestRegressor", "mae": 54.3, "baseline_mae": 77.6}', encoding="utf-8")
+    monkeypatch.setattr(api, "TRAIN_METRICS_PATH", metrics_path)
+    monkeypatch.setattr(api, "STATS", {"requests": {}, "errors": 0, "latency_ms_total": 0.0})
+    client.get("/health")
+    client.post("/analyze", json={"date": "2026-03-16"})
+    body = client.get("/metrics").get_json()
+    assert body["model"]["mae"] == 54.3 and body["model"]["r2"] is None
+    assert body["service"]["requests_by_endpoint"] == {"/health": 1, "/analyze": 1}
+    assert (body["service"]["requests_total"], body["service"]["errors"]) == (2, 1)
+
+
+def test_metrics_sin_entrenamiento(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "TRAIN_METRICS_PATH", tmp_path / "missing.json")
+    response = client.get("/metrics")
+    assert response.status_code == 200
+    assert response.get_json()["model"] is None
+
+
 def test_analyze_ok(client):
     response = client.post("/analyze", json={"date": "2026-03-16", "line": "27"})
     assert response.status_code == 200

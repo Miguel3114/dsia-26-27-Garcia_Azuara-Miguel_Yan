@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sys
@@ -11,7 +12,7 @@ from datetime import date as dt_date, datetime, timezone
 from pathlib import Path
 
 import pandas as pd
-from flask import Flask, jsonify, request
+from flask import Flask, g, jsonify, request
 
 from proyecto_ii.ai_api_client import AIClientError, get_client
 from proyecto_ii.predict import make_prompt, predict
@@ -26,12 +27,29 @@ logger = logging.getLogger("dsia.api")
 
 AI_PROVIDER = os.getenv("AI_PROVIDER") or "mock"
 MODEL_PATH = Path(os.getenv("MODEL_PATH", "proyecto_ii/models/demand_model.joblib"))
+TRAIN_METRICS_PATH = Path(os.getenv("TRAIN_METRICS_PATH", "proyecto_ii/output/train/metrics.json"))
 SLOTS = [f"H{hour:02d}" for hour in range(24)] + [f"M{hour:02d}" for hour in range(8)]
 
 CLIENT = get_client(AI_PROVIDER)
 
 app = Flask(__name__)
 _model = None
+STARTED_AT = datetime.now(timezone.utc)
+STATS = {"requests": {}, "errors": 0, "latency_ms_total": 0.0}
+
+
+@app.before_request
+def start_timer():
+    g.start = time.perf_counter()
+
+
+@app.after_request
+def count_request(response):
+    endpoint = request.path
+    STATS["requests"][endpoint] = STATS["requests"].get(endpoint, 0) + 1
+    STATS["errors"] += response.status_code >= 400
+    STATS["latency_ms_total"] += (time.perf_counter() - g.start) * 1000
+    return response
 
 
 def get_model():
@@ -50,6 +68,28 @@ def health():
     }
     status = "ok" if checks["model"] == "ok" else "degraded"
     return jsonify({"status": status, "checks": checks, "ts": datetime.now(timezone.utc).isoformat()})
+
+
+@app.get("/metrics")
+def metrics():
+    """Métricas básicas: calidad del modelo (metrics.json del entrenamiento) y uso del servicio."""
+    model_metrics = None
+    if TRAIN_METRICS_PATH.exists():
+        train = json.loads(TRAIN_METRICS_PATH.read_text(encoding="utf-8"))
+        model_metrics = {key: train.get(key) for key in
+                         ("model", "mae", "baseline_mae", "improvement_vs_baseline", "r2", "wape",
+                          "lines", "train_start", "train_end", "test_start", "test_end")}
+    total = sum(STATS["requests"].values())
+    return jsonify({
+        "model": model_metrics,
+        "service": {
+            "started_at": STARTED_AT.isoformat(),
+            "requests_total": total,
+            "requests_by_endpoint": STATS["requests"],
+            "errors": STATS["errors"],
+            "avg_latency_ms": round(STATS["latency_ms_total"] / total, 1) if total else 0.0,
+        },
+    })
 
 
 @app.post("/analyze")
