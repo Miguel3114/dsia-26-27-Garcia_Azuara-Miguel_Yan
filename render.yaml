@@ -9,7 +9,7 @@ services:
     healthCheckPath: /health
     envVars:
       - key: AI_PROVIDER
-        value: mock
+        value: nvidia
       - key: LOG_LEVEL
         value: INFO
       - key: NVIDIA_API_KEY
